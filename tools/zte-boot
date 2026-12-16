@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0
-# Enter / leave the BootWeb recovery console on ZTE F7615MV30.
+# Enter / leave the BootWeb recovery console on ZTE F7615MV30 / F7615MV3.
 #   zte-boot bootweb && reboot   -> next boot starts the Web recovery console
 #   zte-boot owrt     && reboot   -> next boot starts OpenWrt normally
 #

@@ -27,6 +27,7 @@ ARP/ICMP/DHCP/TCP/HTTP 协议栈，插上网线就能用浏览器备份分区、
 | --- | --- | --- | --- | --- |
 | F7610U / F4610U / F7610M0 | ZX279131 | `BOARD=f7610u`（默认） | `192.168.1.1`，带 DHCP | [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md) |
 | **F7615MV30** | **ZX279133** | **`BOARD=f7615mv30`** | **通用版 `192.168.1.1` + DHCP**（bench 版 `192.168.0.250` 无 DHCP，本机专用） | **[README-F7615MV30.md](README-F7615MV30.md)** |
+| **F7615MV3** *(vid=29, OEM-preserving 9-partition layout)* | **ZX279133** | **`BOARD=f7615mv3`** | **通用版 `192.168.1.1` + DHCP**（bench 版 `192.168.0.250` 无 DHCP，本机专用） | **[README-F7615MV3.md](README-F7615MV3.md)** |
 
 ## ⚠️ 动手之前必读
 
@@ -49,12 +50,15 @@ make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
 #   产物：bootweb/bootweb.uImage（通用版，192.168.1.1 + DHCP）
 #   本机 bench 调试改用：make ... BOARD=f7615mv30 BENCH=1（192.168.0.250 / 无 DHCP）
 #   Legacy uImage，load/entry 0x8f000000
+#   F7615MV3：make ... BOARD=f7615mv3（布局/按键/复位脚见 README-F7615MV3.md）
 
 # 2) 先干跑：只备份、只生成文件，不写设备
 python3 tools/install_f7615mv30.py --image bootweb/bootweb.uImage
+#   F7615MV3：python3 tools/install_f7615mv3.py --image dist/bootweb-f7615mv3.uImage
 
 # 3) 确认无误后再真正安装（会写 mtd0 空闲块并改 bootcmd）
 python3 tools/install_f7615mv30.py --image bootweb/bootweb.uImage --apply
+#   F7615MV3：python3 tools/install_f7615mv3.py --image dist/bootweb-f7615mv3.uImage --apply
 
 # 4) 系统内随时进出恢复台
 ssh root@<device> 'zte-boot bootweb && reboot'   # 进恢复台
@@ -81,20 +85,25 @@ ssh root@<device> 'zte-boot owrt && reboot'      # 回 OpenWrt
 ## 目录结构
 
 ```text
-├── Makefile / bootweb/Makefile          # BOARD=f7610u | f7615mv30
+├── Makefile / bootweb/Makefile          # BOARD=f7610u | f7615mv30 | f7615mv3
 ├── bootweb/
 │   ├── start.S / bootweb.ld             # AArch64 裸机入口，链接于 0x8f000000
 │   ├── hw.h / hw.c                     # SPIFC NAND、UART、GPIO、CRC/SHA1、写保护白名单
-│   │   └── board_f7615mv30.h           # 新增：F7615MV30 板级常量（分区/IP/state）
+│   │   ├── board_f7615mv30.h           # F7615MV30 板级常量（分区/IP/state）
+│   │   └── board_f7615mv3.h            # F7615MV3 板级常量（OEM-preserving 分区/按键/LED）
 │   ├── eth_httpd.c / webui.h           # 裸机网卡 + ARP/ICMP/DHCP/TCP/HTTP + 单页 WebUI
 │   ├── ubi_flash.c                     # UBI 扫描/合成/刷机；F7615MV30 走 raw kernel + UBI 分支
 │   ├── main.c                          # 启动门控、返回后继续原 bootcmd 链
 │   └── mkimage_standalone.py           # 生成 Legacy uImage（双 CRC）
 ├── tools/
-│   ├── install_f7615mv30.py            # 新增：SSH 安装器（dry-run / --apply / --restore）
-│   └── zte-boot                        # 新增：设备端进出恢复台命令
+│   ├── install_f7615mv30.py            # F7615MV30 SSH 安装器（dry-run / --apply / --restore）
+│   ├── install_f7615mv3.py             # F7615MV3 SSH 安装器（9 分区布局校验 / dry-run / --apply / --restore）
+│   ├── make_bootweb_env.py             # 从本机 u-boot/mtd1 备份生成 env + state
+│   ├── make_bootfix_env.py             # 生成只修 bootcmd 的 env（--board f7615mv30|f7615mv3）
+│   └── zte-boot                        # 设备端进出恢复台命令
 ├── docs/UPSTREAM-README.md             # 原版 ZX279131 完整说明
-├── README-F7615MV30.md                 # 新增：F7615MV30 移植说明
+├── README-F7615MV30.md                 # F7615MV30 移植说明
+├── README-F7615MV3.md                  # F7615MV3 移植说明（OEM FDT/GPIO 表实测）
 └── .github/workflows/build-bootweb.yml # 云端编译 + uImage 校验 + artifact
 ```
 
@@ -137,8 +146,10 @@ boot partitions.
 
 The original targets (ZX279131: F7610U / F4610U / F7610M0, console at
 `192.168.1.1` with DHCP) are preserved. This fork adds a **ZX279133
-F7615MV30** board profile (`BOARD=f7615mv30`): OpenWrt 5-partition layout,
-U-Boot env at `0x280000`, raw `kernel` partition + rootfs-only UBI flashing.
+F7615MV30** board profile (`BOARD=f7615mv30`) and a **ZX279133 F7615MV3**
+profile (`BOARD=f7615mv3`, OEM-preserving 9-partition layout with keys/LEDs
+and 2.5G PHY reset verified from the live OEM FDT/GPIO table): U-Boot env at
+`0x280000`, raw `kernel` partition + rootfs-only UBI flashing.
 The console follows the upstream convention: **`192.168.1.1` + DHCP** in the
 default (released) build, so anyone can plug in a PC on DHCP and open
 `http://192.168.1.1/`. A separate `BENCH=1` build uses `192.168.0.250` with

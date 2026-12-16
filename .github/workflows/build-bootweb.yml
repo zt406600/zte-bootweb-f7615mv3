@@ -1,4 +1,4 @@
-name: Build BootWeb for F7615MV30
+name: Build BootWeb (F7615MV30 / F7615MV3)
 
 on:
   workflow_dispatch:
@@ -13,6 +13,14 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: f7615mv30
+            name: F7615MV30 BootWeb
+          - board: f7615mv3
+            name: F7615MV3 BootWeb
     steps:
       - uses: actions/checkout@v4
 
@@ -25,12 +33,12 @@ jobs:
       - name: Build both console profiles (generic + bench)
         run: |
           # Generic: 192.168.1.1 + DHCP (the released / standalone image).
-          make -C bootweb clean all BOARD=f7615mv30 \
+          make -C bootweb clean all BOARD=${{ matrix.board }} \
               CROSS_COMPILE=aarch64-linux-gnu-
           cp bootweb/bootweb.uImage bootweb/bootweb-generic.uImage
           cp bootweb/bootweb.bin    bootweb/bootweb-generic.bin
           # Bench: 192.168.0.250, no DHCP (local dev only, never released).
-          make -C bootweb clean all BOARD=f7615mv30 BENCH=1 \
+          make -C bootweb clean all BOARD=${{ matrix.board }} BENCH=1 \
               CROSS_COMPILE=aarch64-linux-gnu-
           cp bootweb/bootweb.uImage bootweb/bootweb-bench.uImage
           cp bootweb/bootweb.bin    bootweb/bootweb-bench.bin
@@ -39,9 +47,10 @@ jobs:
       - name: Validate both uImages
         run: |
           python3 - <<'PY'
-          import struct, zlib
-          for name, ip, dhcp in [("generic", b"192.168.1.1", True),
-                                 ("bench",   b"192.168.0.250", False)]:
+          import os, struct, zlib
+          want_name = os.environ["EXPECT_NAME"].encode()
+          for name, ip in [("generic", b"192.168.1.1"),
+                           ("bench",   b"192.168.0.250")]:
               p = "bootweb/bootweb-%s.uImage" % name
               d = open(p, "rb").read()
               assert len(d) > 4096, "uImage too small"
@@ -52,7 +61,7 @@ jobs:
               assert magic == 0x27051956
               assert load == ep == 0x8f000000
               assert os_ == 17 and arch == 22 and typ == 1 and comp == 0
-              assert d[32:64].split(b"\0")[0] == b"F7615MV30 BootWeb"
+              assert d[32:64].split(b"\0")[0] == want_name
               hdr = bytearray(d[:64]); hdr[4:8] = b"\0"*4
               assert zlib.crc32(hdr) & 0xffffffff == hcrc, "header CRC"
               assert zlib.crc32(d[64:]) & 0xffffffff == dcrc, "data CRC"
@@ -62,15 +71,18 @@ jobs:
               assert ip in d[64:], "console IP %s missing" % ip.decode()
           print("VALIDATION OK (both profiles)")
           PY
+        env:
+          EXPECT_NAME: ${{ matrix.name }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bootweb-f7615mv30
+          name: bootweb-${{ matrix.board }}
           path: |
             bootweb/bootweb-generic.uImage
             bootweb/bootweb-generic.bin
             bootweb/bootweb-bench.uImage
             bootweb/bootweb-bench.bin
             tools/zte-boot
-            tools/install_f7615mv30.py
+            tools/make_bootfix_env.py
+            tools/install_${{ matrix.board }}.py
           if-no-files-found: error

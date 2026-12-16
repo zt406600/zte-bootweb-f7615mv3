@@ -32,19 +32,37 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # Reuse the installer's env codec so the two tools can never disagree about
 # the on-flash format (little-endian CRC32 + NUL separated key=value list).
-_spec = importlib.util.spec_from_file_location(
-    "install_f7615mv30", os.path.join(HERE, "install_f7615mv30.py"))
-installer = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(installer)
+# Both installers share the same format; pick by --board at runtime.
+_inst = {}
+
+
+def _get_installer(board):
+    if board not in _inst:
+        modname = "install_" + board
+        spec = importlib.util.spec_from_file_location(
+            modname, os.path.join(HERE, modname + ".py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _inst[board] = mod
+    return _inst[board]
+
+
+installer = _get_installer("f7615mv30")
 
 ENV_OFF = installer.ENV_OFF       # 0x280000
 ENV_SIZE = installer.ENV_SIZE     # 0x20000
 
 # Keep the 2.5G `ping` trigger (it does not need the target to exist), then
 # continue with the original boot chain.  No BootWeb, no .flags.
-BOOTFIX = (b"ping 192.168.0.205; "
-           b"mtd read kernel 0x88000000; "
-           b"bootm 0x88000000#config-1")
+BOOTFIX_BY_BOARD = {
+    "f7615mv30": (b"ping 192.168.0.205; "
+                  b"mtd read kernel 0x88000000; "
+                  b"bootm 0x88000000#config-1"),
+    "f7615mv3": (b"ping 192.168.1.1; "
+                 b"nand read 0x88000000 0x1700000 0x1000000; "
+                 b"bootm 0x88000000#config-1"),
+}
+BOOTFIX = BOOTFIX_BY_BOARD["f7615mv30"]
 
 
 def read_mtd0_from_device(host):
@@ -64,7 +82,13 @@ def main():
     src.add_argument("--mtd0", help="local 3 MiB u-boot partition dump")
     src.add_argument("--host", help="read /dev/mtd0 from this device over SSH")
     ap.add_argument("-o", "--output", default="bw-env-bootfix-only.bin")
+    ap.add_argument("--board", choices=sorted(BOOTFIX_BY_BOARD),
+                    default="f7615mv30",
+                    help="board bootcmd profile (F7615MV3 uses raw kernel @ 0x1700000)")
     args = ap.parse_args()
+    global installer, BOOTFIX
+    installer = _get_installer(args.board)
+    BOOTFIX = BOOTFIX_BY_BOARD[args.board]
 
     if args.mtd0:
         data = open(args.mtd0, "rb").read()
