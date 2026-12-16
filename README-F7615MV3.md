@@ -97,6 +97,22 @@ nand read 0x88000000 0x1700000 0x1000000; bootm 0x88000000#config-1
 - 首次安装后若需要正常冷启动，请先把备份的 3 MiB u-boot 分区（含 env）
   恢复（或把 bootcmd 改回 `zxboot` 并清 `.flags`）。
 
+### 4.1 网络驱动：复用 U-Boot 常驻 eth0（vendor attach）
+
+ZX279133 的 NPPT/IDM/PPU 网络硬件由常驻 U-Boot 的原厂驱动完整初始化，裸机
+BootWeb 不重复实现这套复杂 PPU 微码/转发表，而是在启动时：
+
+1. 从入口保存的 `x18`（`_uboot_ctx+96`）取得 U-Boot `gd`，校验 `gd->relocaddr`
+   （本机实测 relocation offset `0x1d6a6000`，U-Boot 运行在 `0x9f6a6000`）；
+2. 在 DRAM 中按 `name == "eth0"` 及四个回调指针范围扫描到 legacy `eth_device`；
+3. 通过保存/恢复 `x18` 的 trampoline 调用 `eth0->init` / `eth0->send` / `eth0->recv`；
+4. 结构化扫描 `recv()` 内的 RX 回调槽，临时挂钩接收帧并交给 BootWeb 自己的
+   ARP/ICMP/DHCP/TCP/HTTP 栈处理，处理完立即恢复原槽值。
+
+该方式来自 `traceless/zte133-flash` / `sy1989/sg350h-bootweb` 的 ZX279133
+实机方案，避免在裸机里重写 ZX279133 NPPT/IDM/PPU 驱动。重启使用
+PSCI `SYSTEM_RESET`（SMC `0x84000009`）。
+
 ## 5. 安装
 
 ### 5.1 在已有 ZWRT/OpenWrt（SSH）上安装
@@ -179,13 +195,11 @@ reboot
 
 ## 7. 已知限制/待办
 
-1. **ZWRT 的 F7615MV3 目标当前仍是 Stage-1**（`IMAGES :=` 空，只产
-   `initramfs.itb`）；恢复台的刷机路径按「16 MiB raw FIT kernel @0x1700000
-   + 216 MiB UBI @0x2700000（sysupgrade tar）」准备，需等 ZWRT 放开
-   `squashfs-sysupgrade.bin`（并去掉 u-boot 分区 `read-only`）后才能走
-   SSH 安装器。
-2. BootWeb 是裸机驱动，仅支持 1GbE lan2..lan4；2.5G lan1 仍依赖 U-Boot
-   的 `ping` 触发 outerphy 初始化。
+1. **已实机完成 Stage-2 刷机**：BootWeb 成功写入 16 MiB kernel FIT（7.3.9）
+   与 216 MiB UBI（rootfs + rootfs_data），重启进入 ZWRT 7.3.9；2.5G
+   RTL8221B、3×1GbE、MT7916 双频 Wi-Fi 与 PON 均正常识别。
+2. 网口借用 U-Boot `eth0` 驱动（vendor attach），支持其可用的 1GbE
+   lan2..lan4；2.5G lan1 仍依赖 U-Boot bootcmd 的 `ping` 触发 outerphy 初始化。
 3. 前面板 LED 在本裸机程序中不点亮（`BW_NO_LEDS=1`），只做按键检测与串口日志。
 4. 刷机前请务必保持完整 MTD 备份（本机备份已存于
    `../f7615mv30-mtd-backup-20261216/`），恢复 mtd1 可回到原厂启动。

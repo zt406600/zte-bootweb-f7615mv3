@@ -409,11 +409,13 @@ void led_set(uint32_t pin, int on)
 
 void soc_reset(void)
 {
-	bprintf("[BootWeb] Rebooting SoC...\n");
+	bprintf("[BootWeb] Rebooting SoC (PSCI SYSTEM_RESET)...\n");
 	uart_flush();
 	mdelay(20);
-	mmio_w32(TOPCRM_BASE + 0x04U, 0x103U);
-	mmio_w32(TOPCRM_BASE + 0x48U, 0x1U);
+	{
+		register unsigned long x0 __asm__("x0") = 0x84000009UL;
+		__asm__ volatile(".inst 0xd4000003" : "+r"(x0) :: "memory");
+	}
 	for (;;)
 		mdelay(100);
 }
@@ -865,9 +867,9 @@ static const struct mtd_info_entry g_mtd_table_f7615mv3[9] = {
 	{ "wlan",           0x0700000U, 0x0200000U },
 	{ "usercfg",        0x0900000U, 0x0800000U },
 	{ "middle",         0x1100000U, 0x0600000U },
-	{ "kernel",         0x1700000U, 0x0100000U },
+	{ "kernel",         0x1700000U, 0x01000000U },
 	{ "ubi",            0x2700000U, 0x0d800000U },
-	{ "bbt_reserved",   0x0ff0000U, 0x0010000U },
+	{ "bbt_reserved",   0x0ff0000U, 0x00100000U },
 };
 #endif /* !BOARD_F7615MV30 && !BOARD_F7615MV3 */
 

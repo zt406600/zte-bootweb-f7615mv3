@@ -56,6 +56,7 @@ _bss_start_ptr:
 
 	.section .data
 	.align 4
+	.global _uboot_ctx
 _uboot_ctx:
 	.space	112
 

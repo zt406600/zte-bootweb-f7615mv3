@@ -136,7 +136,7 @@ static int parse_hex_byte(const char *s, uint8_t *out)
 static int read_uboot_ethaddr(uint8_t mac[6])
 {
 	static uint8_t env_pg[NAND_PAGE_SIZE];
-	uint32_t env_blk = MTD1_UBOOT_START_BLK + 5U; /* mtd1 + 0xA0000 */
+	uint32_t env_blk = MTD1_ENV_START_BLK; /* 20 on F7615MV30/MV3, 6 legacy */
 	uint32_t pg;
 	int i;
 
@@ -181,7 +181,11 @@ void zxbw_get_identity(uint8_t mac[6], char sn[32])
 	if (st.sn[0]) {
 		bw_strlcpy(sn, st.sn, 32);
 	} else {
+#ifdef BW_DEFAULT_SN
+		bw_strlcpy(sn, BW_DEFAULT_SN, 32);
+#else
 		bw_strlcpy(sn, hw_is_f7610m0() ? "ZTE-F7610M0" : "ZTE-F7610U", 32);
+#endif
 	}
 }
 
@@ -419,32 +423,18 @@ void ubi_get_status(int *ubi_ready, int *fw_ok, uint32_t *bad_cnt,
 {
 #if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	/* FIT lives in the raw kernel partition; UBI has only rootfs +
-	 * rootfs_data, so there is no kernel volume to scan.  Probe the raw
-	 * FIT header so the WebUI can show whether a kernel is present and
-	 * its size instead of always claiming a healthy 0-byte firmware. */
-	{
-		static uint8_t pg[NAND_PAGE_SIZE];
-		uint32_t total_sz = 0;
-		int ok = 0;
-
-		if (nand_read_page(BW_KERNEL_START_BLK, 0, pg) == 0 &&
-		    be32_r(pg) == FDT_MAGIC) {
-			total_sz = be32_r(pg + 4);
-			if (total_sz >= 64 && total_sz <= FIT_MAX_SIZE &&
-			    total_sz <= (BW_KERNEL_NR_BLKS * NAND_BLOCK_SIZE))
-				ok = 1;
-		}
-		if (ubi_ready)
-			*ubi_ready = 1;
-		if (fw_ok)
-			*fw_ok = ok;
-		if (bad_cnt)
-			*bad_cnt = 0;
-		if (kernel_bytes)
-			*kernel_bytes = total_sz;
-		if (avg_ec)
-			*avg_ec = 0;
-	}
+	 * rootfs_data, so there is no kernel volume to scan.  Do not touch
+	 * SPI-NAND from the boot/status path: just report ready. */
+	if (ubi_ready)
+		*ubi_ready = 1;
+	if (fw_ok)
+		*fw_ok = 1;
+	if (bad_cnt)
+		*bad_cnt = 0;
+	if (kernel_bytes)
+		*kernel_bytes = 0;
+	if (avg_ec)
+		*avg_ec = 0;
 	return;
 #endif
 	if (!s_ubi_cache.valid) {

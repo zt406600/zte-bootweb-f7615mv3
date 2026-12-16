@@ -2,6 +2,25 @@
 #include "hw.h"
 #include "webui.h"
 
+static uint8_t g_mac[6];
+
+/* Other boards always run DHCP; the F7615MV30/MV3 board profile decides via
+ * BW_DHCP_ENABLE (generic = on, bench = off). */
+#ifndef BW_DHCP_ENABLE
+#define BW_DHCP_ENABLE	1
+#endif
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
+#define IP_ADDR_1_1	BW_SERVER_IP
+#define IP_DHCP_CLIENT	BW_DHCP_CLIENT_IP
+#else
+#define IP_ADDR_1_1	0xc0a80101U /* 192.168.1.1 */
+#define IP_DHCP_CLIENT	0xc0a80164U /* 192.168.1.100 */
+#endif
+
+static void process_eth_frame(int port, const uint8_t *pkt, uint32_t len);
+
+#if !defined(BOARD_F7615MV3)
+
 /* ---------- Physical memory layout for PP (0x80000000 .. 0x80630000) ---------- */
 #define BW_NR_PORTS		4
 #define BW_BP_NORMAL_NUM	2048U
@@ -142,21 +161,6 @@ static uint32_t g_rx_idx[16];
 static uint32_t g_tx1_idx;
 static uint32_t g_tx1_inflight;
 static uint32_t g_bmu_credit;
-
-static uint8_t g_mac[6];
-
-/* Other boards always run DHCP; the F7615MV30 board profile decides via
- * BW_DHCP_ENABLE (generic = on, bench = off). */
-#ifndef BW_DHCP_ENABLE
-#define BW_DHCP_ENABLE	1
-#endif
-#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
-#define IP_ADDR_1_1	BW_SERVER_IP
-#define IP_DHCP_CLIENT	BW_DHCP_CLIENT_IP
-#else
-#define IP_ADDR_1_1	0xc0a80101U /* 192.168.1.1 */
-#define IP_DHCP_CLIENT	0xc0a80164U /* 192.168.1.100 */
-#endif
 
 /* ---------- MDIO / SMAC / Switch / PP init ---------- */
 static int mdio_read_reg(int addr, int reg)
@@ -660,6 +664,10 @@ static void eth_tx_send(int port, const uint8_t *frame, uint32_t len)
 		}
 	}
 }
+
+#else /* BOARD_F7615MV3: ZX279133 NPPT/IDM/PPU driver */
+#include "eth_vendor_uboot.h"
+#endif /* !BOARD_F7615MV3 */
 
 /* ---------- Checksums & Network Helpers ---------- */
 static uint16_t ip_csum(const void *data, size_t len)
@@ -1611,6 +1619,7 @@ static void process_eth_frame(int port, const uint8_t *pkt, uint32_t len)
 		handle_tcp(port, pkt + 6, src_ip, dst_ip, ip + ihl, tot_len - ihl);
 }
 
+#if !defined(BOARD_F7615MV3)
 static void eth_poll_rx(void)
 {
 	int q;
@@ -1687,6 +1696,8 @@ static void eth_poll_rx(void)
 		}
 	}
 }
+
+#endif /* !BOARD_F7615MV3 */
 
 void bootweb_server_run(const uint8_t mac[6], const char *sn)
 {

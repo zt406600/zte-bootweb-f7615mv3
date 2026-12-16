@@ -121,6 +121,7 @@
 /* ---------- BootWeb image identity ---------- */
 #define BOOTWEB_VERSION		"v2.0-f7615mv3"
 #define BW_BOARD_NAME		"F7615MV3"
+#define BW_DEFAULT_SN		"ZTE-F7615MV3"
 #define BW_UIMAGE_NAME		"F7615MV3 BootWeb"
 #define BOOTWEB_MAX_UIMAGE_SIZE	0x40000U	/* 256 KiB */
 

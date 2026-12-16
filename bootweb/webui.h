@@ -130,7 +130,7 @@ static const char BOOTWEB_HTML[] =
 "try{var j=JSON.parse(xhr.responseText);$('log').textContent=j.ok?(j.msg+'（可点击「立即重启设备」立即进入新版恢复台）'):('更新失败: '+j.msg);}catch(e){$('log').textContent=xhr.responseText;}};"
 "xhr.onerror=function(){setBusy(false);$('log').textContent='更新传输中断，请检查网线连接';};xhr.send(f);}"
 "function doReboot(){if(busy)return;if(!confirm('确认立即重启设备？'))return;$('log').textContent='正在发送重启指令...';"
-"fetch('/api/reboot',{method:'POST'}).then(r=>r.json()).then(j=>{$('log').textContent=j.msg||'设备正在重启，请等待 55~65 秒后访问 ' " BOOTWEB_URL " ';});}"
+"fetch('/api/reboot',{method:'POST'}).then(r=>r.json()).then(j=>{$('log').textContent=j.msg||('设备正在重启，请等待 55~65 秒后访问 " BOOTWEB_URL " ...');});}"
 "loadInfo();"
 "</script></body></html>";
 
