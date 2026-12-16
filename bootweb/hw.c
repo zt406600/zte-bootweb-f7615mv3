@@ -327,14 +327,30 @@ void gpio_init(void)
 {
 	/* ZX279131/ZX279133 share the LSP0 GPIO register layout; enable the
 	 * GPIO bank clock and sample the measured buttons as active-low inputs.
-	 * LED pins are deliberately NOT touched on F7615MV30 (serial shift
-	 * register) - led_set()/gpio_set_output() remain no-ops there. */
+	 * LED pins are deliberately NOT touched on F7615MV30/MV3 (front panel
+	 * LED handling is not ported) - led_set()/gpio_set_output() are no-ops. */
 	static const uint32_t btns[3] = {
 		GPIO_BTN_RESET, GPIO_BTN_WLAN, GPIO_BTN_LED
 	};
 	size_t i;
 
 	mmio_w32(LSP0CRPM_BASE + 0x40U, mmio_r32(LSP0CRPM_BASE + 0x40U) | 0x1U);
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
+	/* Force both recovery buttons to GPIO function so we do not depend on
+	 * the bootloader's pad mux state:
+	 *   KEY_RESTORE = gpio0.0 = pad p0-14 (pin 14): bank0 bits[30:29] = 1
+	 *   WLAN_SW/WPS = gpio1.14 = pad p2-1 (pin 26): bank2 bits[3:2]  = 3
+	 * Verified against live OEM F7615MV3 pinctrl registers:
+	 *   0x10e20000 = 0x2e06b6db, 0x10e20008 = 0x00fc17ef. */
+	{
+		uint32_t v = mmio_r32(PINCTRL_BASE + 0x00U);
+		v = (v & ~(3U << 29)) | (1U << 29);
+		mmio_w32(PINCTRL_BASE + 0x00U, v);
+		v = mmio_r32(PINCTRL_BASE + 0x08U);
+		v = (v & ~(3U << 2)) | (3U << 2);
+		mmio_w32(PINCTRL_BASE + 0x08U, v);
+	}
+#endif
 	for (i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
 		uint32_t b = btns[i] >> 4;
 		uint32_t m = 1U << (btns[i] & 15U);
@@ -364,7 +380,7 @@ int recovery_button_pressed(void)
 
 void gpio_set_output(uint32_t pin, int high)
 {
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	(void)pin;
 	(void)high;
 	return;
@@ -381,7 +397,7 @@ void gpio_set_output(uint32_t pin, int high)
 
 void led_set(uint32_t pin, int on)
 {
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	(void)pin;
 	(void)on;
 	return;
@@ -649,12 +665,14 @@ static int spinand_load_page_to_cache(uint32_t page_idx, uint8_t *status_out)
 
 static int is_writable_block(uint32_t block)
 {
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	/*
-	 * F7615MV30 whitelist.  Everything else stays read-only:
+	 * F7615MV30 / F7615MV3 whitelist.  Everything else stays read-only:
 	 *   0..15   U-Boot code (RSA-signed, never touched)
-	 *   24..39  others / 40..55 parameter tags (Wi-Fi cal, MAC/SN)
 	 *   23      spare, deliberately left protected
+	 *   24..183 others / parameter tags / wlan / usercfg / middle
+	 *           (Wi-Fi cal, MAC/SN, OEM config on F7615MV3)
+	 *   2040..2047 bbt_reserved (F7615MV3 flash tail BBT guard)
 	 */
 	if (block >= MTD1_ENV_START_BLK &&
 	    block < MTD1_ENV_START_BLK + MTD1_ENV_NR_BLKS)
@@ -799,7 +817,7 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
 	return 0;
 }
 
-#if !defined(BOARD_F7615MV30)
+#if !defined(BOARD_F7615MV30) && !defined(BOARD_F7615MV3)
 static const struct mtd_info_entry g_mtd_table_f7610u[13] = {
 	{ "bootrom",        0x0000000U, 0x0020000U },
 	{ "u-boot",         0x0020000U, 0x00e0000U },
@@ -831,7 +849,7 @@ static const struct mtd_info_entry g_mtd_table_f7610m0[12] = {
 	{ "plugin_data",    0xbe80000U, 0x4180000U },
 };
 
-#else  /* BOARD_F7615MV30 */
+#elif defined(BOARD_F7615MV30)
 static const struct mtd_info_entry g_mtd_table_f7615mv30[5] = {
 	{ "u-boot",         0x0000000U, 0x0300000U },
 	{ "others",         0x0300000U, 0x0200000U },
@@ -839,11 +857,23 @@ static const struct mtd_info_entry g_mtd_table_f7615mv30[5] = {
 	{ "kernel",         0x0700000U, 0x1000000U },
 	{ "ubi",            0x1700000U, 0xe900000U },
 };
-#endif /* !BOARD_F7615MV30 */
+#else /* BOARD_F7615MV3 */
+static const struct mtd_info_entry g_mtd_table_f7615mv3[9] = {
+	{ "u-boot",         0x0000000U, 0x0300000U },
+	{ "others",         0x0300000U, 0x0200000U },
+	{ "parameter-tags", 0x0500000U, 0x0200000U },
+	{ "wlan",           0x0700000U, 0x0200000U },
+	{ "usercfg",        0x0900000U, 0x0800000U },
+	{ "middle",         0x1100000U, 0x0600000U },
+	{ "kernel",         0x1700000U, 0x0100000U },
+	{ "ubi",            0x2700000U, 0x0d800000U },
+	{ "bbt_reserved",   0x0ff0000U, 0x0010000U },
+};
+#endif /* !BOARD_F7615MV30 && !BOARD_F7615MV3 */
 
 int hw_is_f7610m0(void)
 {
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	return 0;
 #else
 	static int s_is_m0 = -1;
@@ -891,6 +921,8 @@ const char *hw_get_model_name(void)
 {
 #if defined(BOARD_F7615MV30)
 	return "F7615MV30 (ZX279133)";
+#elif defined(BOARD_F7615MV3)
+	return "F7615MV3 (ZX279133)";
 #else
 	return hw_is_f7610m0() ? "F7610M0 (256MB)" : "F7610U / F4610U (256MB)";
 #endif
@@ -902,6 +934,10 @@ const struct mtd_info_entry *get_mtd_table(uint32_t *count)
 	if (count)
 		*count = 5U;
 	return g_mtd_table_f7615mv30;
+#elif defined(BOARD_F7615MV3)
+	if (count)
+		*count = 9U;
+	return g_mtd_table_f7615mv3;
 #else
 	if (hw_is_f7610m0()) {
 		if (count)

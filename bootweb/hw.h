@@ -11,6 +11,7 @@
 #define SPIFC_BASE		0x10d0f000UL
 #define GPIO_BASE		0x10d10000UL
 #define TOPCRM_BASE		0x10e10000UL
+#define PINCTRL_BASE		0x10e20000UL
 #define LSP1CRPM_BASE		0x14f00000UL
 #define MDIO_BASE		0x14f01000UL
 #define EFUSE_BASE		0x14f0d000UL
@@ -21,10 +22,12 @@
 
 /* ---------- Board profile ----------
  * Default target: ZTE F7610U / F4610U / F7610M0 (ZX279131).
- * Build with -DBOARD_F7615MV30 for the ZX279133 F7615MV30 port.
+ * Build with -DBOARD_F7615MV30 or -DBOARD_F7615MV3 for the ZX279133 ports.
  */
 #if defined(BOARD_F7615MV30)
 #include "board_f7615mv30.h"
+#elif defined(BOARD_F7615MV3)
+#include "board_f7615mv3.h"
 #else
 /* Memory map */
 #define FIT_LOAD_ADDR		0x8c000000UL

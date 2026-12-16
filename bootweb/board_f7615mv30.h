@@ -133,6 +133,7 @@
 
 /* ---------- BootWeb image identity ---------- */
 #define BOOTWEB_VERSION		"v2.0-f7615mv30"
+#define BW_BOARD_NAME		"F7615MV30"
 #define BW_UIMAGE_NAME		"F7615MV30 BootWeb"
 #define BOOTWEB_MAX_UIMAGE_SIZE	0x40000U	/* 256 KiB */
 

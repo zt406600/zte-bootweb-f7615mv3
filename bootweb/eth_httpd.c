@@ -150,7 +150,7 @@ static uint8_t g_mac[6];
 #ifndef BW_DHCP_ENABLE
 #define BW_DHCP_ENABLE	1
 #endif
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 #define IP_ADDR_1_1	BW_SERVER_IP
 #define IP_DHCP_CLIENT	BW_DHCP_CLIENT_IP
 #else
@@ -1272,7 +1272,7 @@ static void dispatch_http_request(struct tcp_conn *c)
 
 	if (bw_strcmp(method, "POST") == 0 && bw_strcmp(path, "/api/reboot") == 0) {
 		bsnprintf(json_buf, sizeof(json_buf),
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 			  "{\"ok\":true,\"msg\":\"设备正在重启，请等待约 55~65 秒后访问 " BW_CONSOLE_URL " ...\"}");
 #else
 			  "{\"ok\":true,\"msg\":\"设备正在重启，请等待约 55~65 秒后访问 http://192.168.1.1/ ...\"}");
@@ -1701,7 +1701,7 @@ void bootweb_server_run(const uint8_t mac[6], const char *sn)
 	g_bkp_cached_lidx = 0xffffffffU;
 	bw_memset(g_bkp_map_ready, 0, sizeof(g_bkp_map_ready));
 
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	bprintf("[BootWeb] Starting HTTP Recovery Server (" BW_CONSOLE_URL ")...\n");
 #else
 	bprintf("[BootWeb] Starting HTTP Recovery Server (http://192.168.1.1/)...\n");

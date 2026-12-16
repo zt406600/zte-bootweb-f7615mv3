@@ -20,14 +20,14 @@
 /* These two are supplied by board_f7615mv30.h on the F7615MV30 build;
  * defining them again here would be a (textually different) redefinition
  * and -Werror turns that into a hard error. */
-#if !defined(BOARD_F7615MV30)
+#if !defined(BOARD_F7615MV30) && !defined(BOARD_F7615MV3)
 #define UBI_PART_FRONT_BLKS	MTD8_K2_NR_BLKS /* 384 (legacy mtd8 range) */
 #define UBI_PART_MIN_GOOD	1500U
 #endif
 
 static int find_state_block(uint32_t *blk_out)
 {
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	/* State lives in the free U-Boot area, well away from the env blocks. */
 	if (!nand_block_is_bad(BW_STATE_START_BLK)) {
 		*blk_out = BW_STATE_START_BLK;
@@ -417,19 +417,34 @@ static int verify_kernel_fit_header(uint32_t *kernel_bytes_out)
 void ubi_get_status(int *ubi_ready, int *fw_ok, uint32_t *bad_cnt,
 		    uint32_t *kernel_bytes, uint32_t *avg_ec)
 {
-#if defined(BOARD_F7615MV30)
-	/* FIT lives in a raw partition; UBI has only rootfs + rootfs_data.
-	 * There is no kernel volume to scan - always report ready. */
-	if (ubi_ready)
-		*ubi_ready = 1;
-	if (fw_ok)
-		*fw_ok = 1;
-	if (bad_cnt)
-		*bad_cnt = 0;
-	if (kernel_bytes)
-		*kernel_bytes = 0;
-	if (avg_ec)
-		*avg_ec = 0;
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
+	/* FIT lives in the raw kernel partition; UBI has only rootfs +
+	 * rootfs_data, so there is no kernel volume to scan.  Probe the raw
+	 * FIT header so the WebUI can show whether a kernel is present and
+	 * its size instead of always claiming a healthy 0-byte firmware. */
+	{
+		static uint8_t pg[NAND_PAGE_SIZE];
+		uint32_t total_sz = 0;
+		int ok = 0;
+
+		if (nand_read_page(BW_KERNEL_START_BLK, 0, pg) == 0 &&
+		    be32_r(pg) == FDT_MAGIC) {
+			total_sz = be32_r(pg + 4);
+			if (total_sz >= 64 && total_sz <= FIT_MAX_SIZE &&
+			    total_sz <= (BW_KERNEL_NR_BLKS * NAND_BLOCK_SIZE))
+				ok = 1;
+		}
+		if (ubi_ready)
+			*ubi_ready = 1;
+		if (fw_ok)
+			*fw_ok = ok;
+		if (bad_cnt)
+			*bad_cnt = 0;
+		if (kernel_bytes)
+			*kernel_bytes = total_sz;
+		if (avg_ec)
+			*avg_ec = 0;
+	}
 	return;
 #endif
 	if (!s_ubi_cache.valid) {
@@ -1262,7 +1277,7 @@ static __attribute__((unused)) int flash_raw_ubi_to_part(const uint8_t *ubi, siz
 	return 0;
 }
 
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 /* ---------- F7615MV30 flashing engine ----------
  * Raw 16 MiB "kernel" partition holds the FIT, 233 MiB "ubi" partition
  * holds rootfs + rootfs_data.  sysupgrade.bin is a tar archive with
@@ -1478,7 +1493,7 @@ static int f7615mv30_flash_image(const uint8_t *img, size_t img_len,
 
 int mtd8_flash_image(const uint8_t *img, size_t img_len, char *msg_buf, size_t msg_sz)
 {
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	return f7615mv30_flash_image(img, img_len, msg_buf, msg_sz);
 #else
 	int ubi_ready = 0;
@@ -1542,10 +1557,10 @@ int validate_bootweb_uimage(const uint8_t *img, size_t img_len,
 		bsnprintf(msg_buf, msg_sz, "架构或镜像类型不匹配（非 ARM64 Standalone BootWeb）");
 		return -1;
 	}
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	if (bw_strncmp((const char *)(img + 32U), BW_UIMAGE_NAME,
 		       bw_strlen(BW_UIMAGE_NAME)) != 0) {
-		bsnprintf(msg_buf, msg_sz, "镜像标识不是 F7615MV30 BootWeb");
+		bsnprintf(msg_buf, msg_sz, "镜像标识不是本机 BootWeb 镜像");
 		return -1;
 	}
 #else
@@ -1579,7 +1594,7 @@ int bootweb_self_update(const uint8_t *img, size_t img_len, char *msg_buf, size_
 		return -1;
 
 	/* Use only the BootWeb image blocks; state has its own block(s). */
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 	for (b = 0; b < BW_IMG_NR_BLKS; b++) {
 		uint32_t blk = BW_IMG_START_BLK + b;
 #else

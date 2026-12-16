@@ -46,7 +46,7 @@ int bootweb_main(int argc, char *const argv[])
 		zxbw_save_state(&st);
 		enter_web = 1;
 	} else {
-		/* 3000ms button window. F7615MV30: Reset (gpio0.0) or WPS (gpio1.14),
+		/* 3000ms button window. F7615MV30/MV3: Reset (gpio0.0) or WPS (gpio1.14),
 		 * active-low. F7610U: WiFi / LED / Reset (gpio40/42/44). */
 		uint64_t t0 = get_time_ms();
 		uint32_t low_ms = 0;
@@ -79,7 +79,7 @@ int bootweb_main(int argc, char *const argv[])
 		return 0;
 	}
 
-#if !defined(BOARD_F7615MV30)
+#if !defined(BOARD_F7615MV30) && !defined(BOARD_F7615MV3)
 	/* Ensure FIT buffer starts invalid unless loaded */
 	mmio_w32(FIT_LOAD_ADDR, 0U);
 	dcache_clean_range((void *)FIT_LOAD_ADDR, 64U);
@@ -103,7 +103,7 @@ int bootweb_main(int argc, char *const argv[])
 	}
 #endif
 	/*
-	 * F7615MV30: BootWeb is a U-Boot standalone application.  Returning
+	 * F7615MV30/MV3: BootWeb is a U-Boot standalone application.  Returning
 	 * here lets bootcmd continue with
 	 *   "mtd read kernel 0x88000000; bootm 0x88000000#config-1",
 	 * which keeps the existing (already working) boot chain intact.

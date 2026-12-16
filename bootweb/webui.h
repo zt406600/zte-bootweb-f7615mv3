@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0 */
-#if defined(BOARD_F7615MV30)
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
 /* Derive from the board profile so the web UI always points at the console
  * IP actually in use (generic 192.168.1.1 or bench 192.168.0.250). */
-#define BOOTWEB_BADGE "ZX279133 F7615MV30 | " BW_CONSOLE_URL
+#define BOOTWEB_BADGE "ZX279133 " BW_BOARD_NAME " | " BW_CONSOLE_URL
 #define BOOTWEB_URL   BW_CONSOLE_URL
 #else
 #define BOOTWEB_BADGE "ZX279131 | 192.168.1.1"
@@ -42,9 +42,17 @@ static const char BOOTWEB_HTML[] =
 "<div class='hdr'><h1>ZTE BootWeb 恢复台</h1><span class='badge'>" BOOTWEB_BADGE "</span></div>"
 "<div class='grid' id='info'><div class='kv'><div class='k'>状态</div><div class='v'>正在读取...</div></div></div>"
 "<div class='card'><div class='card-hd'><h2>刷入 OpenWrt</h2><span class='sub'>支持 sysupgrade / factory-ubi 固件上传写入</span></div>"
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
+"<div class='note'><b>提示：</b>可直接上传 sysupgrade.bin 刷入 kernel 分区并重建 UBI 分区；刷机前请先在下方「全部分区备份下载」保存原有分区。</div>"
+#else
 "<div class='note'><b>提示：</b>首次刷机请先点击「重建 UBI」，完成后再上传固件刷机（后续升级固件无需重复重建）。如需留存原厂分区（尤其是 mtd8 及之后原厂分区），请在点击「重建 UBI」前先行在下方下载备份。</div>"
+#endif
 "<div class='row'>"
+#if defined(BOARD_F7615MV30) || defined(BOARD_F7615MV3)
+"<button id='btnRebuild' class='btn-warn' style='display:none' onclick='doRebuild()'>重建 UBI</button>"
+#else
 "<button id='btnRebuild' class='btn-warn' onclick='doRebuild()'>重建 UBI</button>"
+#endif
 "<input type='file' id='fw' accept='.bin,.img,.itb'>"
 "<button id='btnFlash' onclick='doFlash()'>上传并刷入固件</button>"
 "<button id='btnReboot' class='btn-sec' onclick='doReboot()'>立即重启设备</button>"
@@ -56,7 +64,7 @@ static const char BOOTWEB_HTML[] =
 "<input type='file' id='bwfw' accept='.uImage,.bin'>"
 "<button id='btnBwUpd' class='btn-sec' onclick='doBwUpdate()'>上传并更新 BootWeb</button>"
 "</div></div>"
-"<div class='card'><div class='card-hd'><h2 id='bkpTitle'>全部分区备份下载（mtd0 ~ mtd12）</h2><span class='sub'>建议首次刷机或点击「重建 UBI」前下载保存</span></div>"
+"<div class='card'><div class='card-hd'><h2 id='bkpTitle'>全部分区备份下载（mtd0 ~ mtd12）</h2><span class='sub'>建议首次刷机前先下载备份</span></div>"
 "<div class='sub' style='margin-bottom:6px'>引导与配置校准分区（mtd0 ~ mtd6）：</div>"
 "<div class='row' id='bkpRow0' style='margin-bottom:10px'>"
 "<a class='btn btn-sec' href='/api/backup?mtd=0'>mtd0 bootrom (128K)</a>"
@@ -67,7 +75,7 @@ static const char BOOTWEB_HTML[] =
 "<a class='btn btn-sec' href='/api/backup?mtd=5'>mtd5 usercfg (2M)</a>"
 "<a class='btn btn-sec' href='/api/backup?mtd=6'>mtd6 middleware (1M)</a>"
 "</div>"
-"<div class='sub' id='bkpSubSys' style='margin-bottom:6px'>原厂系统与数据分区（mtd7 ~ mtd12，请在「重建 UBI」前下载）：</div>"
+"<div class='sub' id='bkpSubSys' style='margin-bottom:6px'>其余分区（mtd7 ~ mtd12，刷机前请下载备份）：</div>"
 "<div class='row' id='bkpRow1'>"
 "<a class='btn btn-sec' href='/api/backup?mtd=7'>mtd7 kernel1 (48M)</a>"
 "<a class='btn btn-sec' href='/api/backup?mtd=8'>mtd8 kernel2 (48M)</a>"
@@ -93,7 +101,7 @@ static const char BOOTWEB_HTML[] =
 "if(Array.isArray(d.parts)&&d.parts.length>7){"
 "var last=d.parts.length-1;"
 "$('bkpTitle').textContent='全部分区备份下载（mtd0 ~ mtd'+last+'）';"
-"$('bkpSubSys').textContent='原厂系统与数据分区（mtd7 ~ mtd'+last+'，请在「重建 UBI」前下载）：';"
+"$('bkpSubSys').textContent='其余分区（mtd7 ~ mtd'+last+'，刷机前请下载备份）：';"
 "$('bkpRow0').innerHTML=d.parts.slice(0,7).map(mkBkpBtn).join('');"
 "$('bkpRow1').innerHTML=d.parts.slice(7).map(mkBkpBtn).join('');"
 "}"
