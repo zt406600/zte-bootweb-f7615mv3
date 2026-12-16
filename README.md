@@ -82,21 +82,22 @@ tftp -p -l /upgtempfile/mtd1_u-boot.bin -r mtd1_u-boot.bin <电脑IP> <TFTP端�
 > TFTP 用默认 69 端口时，`<TFTP端口>` 可以省略；用高端口就在 IP 后面加端口号。  
 > 备出来的 `mtd1_u-boot.bin` 一定要保存好，既是本机专属 env 的来源，也是回滚备份。
 
-2）在电脑上生成你这台设备专用的 env/state，并把 BootWeb 镜像补齐到 128 KiB：
+2）在电脑上生成你这台设备专用的 env/state。  
+BootWeb 镜像**直接用 Release 附件里的 `bootweb-f7615mv3.bin` 就行，它已经补齐到 128 KiB**，不用再填充。
 
 ```bash
 # 进入仓库目录
 python3 tools/make_bootweb_env.py --board f7615mv3 \
     --mtd0 mtd1_u-boot.bin --out-dir staged
 
-# 把 uImage 补 0xFF 到 128 KiB，给下面的 mtdtool 写入用
-python3 -c "u=open('bootweb/bootweb.uImage','rb').read(); open('staged/bootweb.bin','wb').write(u+b'\xff'*(131072-len(u)))"
+# 只有自己从源码编译 BootWeb 时，才需要自己补一次 0xFF：
+# python3 -c "u=open('bootweb/bootweb.uImage','rb').read(); open('staged/bootweb.bin','wb').write(u+b'\xff'*(131072-len(u)))"
 ```
 
 3）把下面 4 个文件放进电脑的 TFTP 目录：
 
-- `tools/mtdtool`（仓库自带，aarch64 小工具，原厂系统没有 `flash_erase`/`nandwrite` 时用它擦写 MTD）
-- `staged/bootweb.bin`
+- `mtdtool`（Release 里的，或仓库里的 `tools/mtdtool`）
+- `bootweb.bin`：直接用 Release 里的 `bootweb-f7615mv3.bin`（如果自己编译，就用上面补好的 `staged/bootweb.bin`）
 - `staged/bw-env.bin`
 - `staged/bw-state-bootweb.bin`
 
@@ -147,11 +148,12 @@ reboot
 python3 tools/make_bootweb_env.py --board f7615mv3 \
     --mtd0 mtd1_u-boot.bin --out-dir staged
 
-# 2) 把 uImage 用 0xFF 补齐到 128 KiB，供 U-Boot 的 nand write 使用
-python3 -c "u=open('bootweb/bootweb.uImage','rb').read(); open('staged/bootweb.bin','wb').write(u+b'\xff'*(131072-len(u)))"
+# 2) BootWeb 直接用 Release 里的 bootweb-f7615mv3.bin（已补齐 128 KiB）；
+#    自己编译 BootWeb 时才需要补：
+# python3 -c "u=open('bootweb/bootweb.uImage','rb').read(); open('staged/bootweb.bin','wb').write(u+b'\xff'*(131072-len(u)))"
 ```
 
-把 `staged/bootweb.bin`、`staged/bw-state-bootweb.bin`、`staged/bw-env.bin` 放进电脑的 TFTP 目录。串口进 U-Boot 后执行（`serverip` 改成你电脑的 IP，默认是 `192.168.1.100`）：
+把 `bootweb.bin`（Release 的 `bootweb-f7615mv3.bin` 改名，或自己编译补好的 `staged/bootweb.bin`）、`staged/bw-state-bootweb.bin`、`staged/bw-env.bin` 放进电脑的 TFTP 目录。串口进 U-Boot 后执行（`serverip` 改成你电脑的 IP，默认是 `192.168.1.100`）：
 
 ```text
 setenv serverip 192.168.1.100
