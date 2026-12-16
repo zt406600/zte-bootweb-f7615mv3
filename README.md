@@ -67,7 +67,78 @@ python3 tools/install_f7615mv3.py \
 
 第一次安装完成后重启会自动进入一次恢复台；进去之后恢复正常启动模式，以后开机不按键就会直接进系统。
 
-### 方法二：设备还在原厂系统 / 没 SSH，用 TTL 串口 + TFTP
+### 方法二：原厂系统 telnet 刷入（不用 TTL，最常用）
+
+适用：光猫还是原厂系统，已经开了 telnet（F7615MV3 原厂默认 `root` / `Zte521`）。全程不需要拆机接串口。
+
+1）先在设备上备份 3 MiB 的 u-boot 分区，并传回电脑。telnet 进设备执行：
+
+```bash
+cd /upgtempfile
+mtd_debug read /dev/mtd1 0 0x300000 /upgtempfile/mtd1_u-boot.bin
+tftp -p -l /upgtempfile/mtd1_u-boot.bin -r mtd1_u-boot.bin <电脑IP> <TFTP端口>
+```
+
+> TFTP 用默认 69 端口时，`<TFTP端口>` 可以省略；用高端口就在 IP 后面加端口号。  
+> 备出来的 `mtd1_u-boot.bin` 一定要保存好，既是本机专属 env 的来源，也是回滚备份。
+
+2）在电脑上生成你这台设备专用的 env/state，并把 BootWeb 镜像补齐到 128 KiB：
+
+```bash
+# 进入仓库目录
+python3 tools/make_bootweb_env.py --board f7615mv3 \
+    --mtd0 mtd1_u-boot.bin --out-dir staged
+
+# 把 uImage 补 0xFF 到 128 KiB，给下面的 mtdtool 写入用
+python3 -c "u=open('bootweb/bootweb.uImage','rb').read(); open('staged/bootweb.bin','wb').write(u+b'\xff'*(131072-len(u)))"
+```
+
+3）把下面 4 个文件放进电脑的 TFTP 目录：
+
+- `tools/mtdtool`（仓库自带，aarch64 小工具，原厂系统没有 `flash_erase`/`nandwrite` 时用它擦写 MTD）
+- `staged/bootweb.bin`
+- `staged/bw-env.bin`
+- `staged/bw-state-bootweb.bin`
+
+4）在设备 telnet 里下载这些文件并写入（只操作 u-boot 分区尾部 blocks 16..20，不碰前面的 U-Boot 代码和原厂配置分区）：
+
+```bash
+cd /upgtempfile
+rm -f mtdtool bootweb.bin env.bin state-web.bin
+tftp -g -r mtdtool -l mtdtool <电脑IP> <TFTP端口>
+tftp -g -r bootweb.bin -l bootweb.bin <电脑IP> <TFTP端口>
+tftp -g -r bw-env.bin -l env.bin <电脑IP> <TFTP端口>
+tftp -g -r bw-state-bootweb.bin -l state-web.bin <电脑IP> <TFTP端口>
+chmod +x mtdtool
+
+# 先看一下分区信息
+/upgtempfile/mtdtool info /dev/mtd1
+
+# 擦除 blocks 16..20（0x200000 起 0xa0000）
+/upgtempfile/mtdtool erase /dev/mtd1 0x200000 0xa0000
+
+# 写入 BootWeb / 一次性 state / env
+/upgtempfile/mtdtool write /dev/mtd1 0x200000 /upgtempfile/bootweb.bin
+/upgtempfile/mtdtool write /dev/mtd1 0x260000 /upgtempfile/state-web.bin
+/upgtempfile/mtdtool write /dev/mtd1 0x280000 /upgtempfile/env.bin
+
+sync
+```
+
+5）简单回读确认写入内容一致，然后重启：
+
+```bash
+mtd_debug read /dev/mtd1 0x200000 0x20000 /upgtempfile/rb_boot.bin
+md5sum /upgtempfile/rb_boot.bin /upgtempfile/bootweb.bin
+# 两个 md5 应该一样
+rm -f /upgtempfile/rb_boot.bin
+reboot
+```
+
+重启后第一次会自动进入 BootWeb 恢复台；进去一次以后 state 会自动恢复成正常启动。  
+如果设备已经在 ZWRT/OpenWrt 上，直接用上面的“方法一”更省事。
+
+### 方法三：设备还在原厂系统 / 没 SSH，用 TTL 串口 + TFTP
 
 需要先备份好本机 3 MiB 的 u-boot 分区（原厂设备上是 `/dev/mtd1`）。然后：
 
@@ -140,6 +211,7 @@ python3 tools/install_f7615mv3.py --host 192.168.1.1 \
 bootweb/                  BootWeb 源码
 tools/install_f7615mv3.py F7615MV3 SSH 安装/回滚脚本
 tools/make_bootweb_env.py 从本机 u-boot 备份生成 env/state
+tools/mtdtool             原厂 telnet 下擦写 /dev/mtd1 的小工具（含 mtdtool.c）
 dist/                     本地编译产物（不提交到 git）
 README-F7615MV3.md        F7615MV3 详细技术记录（分区、按键、bootcmd 等）
 ```

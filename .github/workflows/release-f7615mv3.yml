@@ -45,10 +45,10 @@ jobs:
           open('release/bootweb-f7615mv3.bin', 'wb').write(out)
           print('uImage validated:', len(u), 'bytes')
           PY
-          cp tools/install_f7615mv3.py tools/make_bootweb_env.py tools/zte-boot release/
+          cp tools/install_f7615mv3.py tools/make_bootweb_env.py tools/mtdtool tools/mtdtool.c tools/zte-boot release/
           cp README-F7615MV3.md release/README-F7615MV3.md
           (cd release && sha256sum bootweb-f7615mv3.uImage bootweb-f7615mv3.bin \
-              install_f7615mv3.py make_bootweb_env.py zte-boot README-F7615MV3.md > SHA256SUMS)
+              install_f7615mv3.py make_bootweb_env.py mtdtool mtdtool.c zte-boot README-F7615MV3.md > SHA256SUMS)
           cat release/SHA256SUMS
 
       - name: Create GitHub Release
@@ -63,7 +63,7 @@ jobs:
             - `bootweb-f7615mv3.uImage`：通用版恢复台镜像（192.168.1.1 + DHCP）
             - `bootweb-f7615mv3.bin`：用 0xFF 补齐到 128 KiB 的镜像，方便 U-Boot TFTP 写入
             - `install_f7615mv3.py`：ZWRT/OpenWrt SSH 安装/回滚脚本
-            - `make_bootweb_env.py`、`zte-boot`
+            - `make_bootweb_env.py`、`mtdtool`（原厂 telnet 刷写工具）、`zte-boot`
             - `README-F7615MV3.md`、`SHA256SUMS`
 
             刷入与使用见仓库 README。
