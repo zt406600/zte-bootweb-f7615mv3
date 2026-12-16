@@ -1,0 +1,71 @@
+name: Release F7615MV3 BootWeb
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+              build-essential clang llvm python3
+
+      - name: Build F7615MV3 BootWeb (generic 192.168.1.1 + DHCP)
+        run: |
+          make -C bootweb clean all BOARD=f7615mv3 \
+              CC="clang --target=aarch64-none-elf" OBJCOPY=llvm-objcopy
+          mkdir -p release
+          cp bootweb/bootweb.uImage release/bootweb-f7615mv3.uImage
+          python3 - <<'PY'
+          import struct, zlib
+          u = open('release/bootweb-f7615mv3.uImage', 'rb').read()
+          assert len(u) > 4096 and len(u) < 262144, len(u)
+          magic, hcrc, ts, size, load, ep, dcrc, os_, arch, typ, comp = \
+              struct.unpack('>IIIIIIIBBBB', u[:32])
+          assert magic == 0x27051956
+          assert load == ep == 0x8f000000
+          assert os_ == 17 and arch == 22 and typ == 1 and comp == 0
+          assert u[32:64].split(b'\0')[0] == b'F7615MV3 BootWeb'
+          hdr = bytearray(u[:64]); hdr[4:8] = b'\0' * 4
+          assert (zlib.crc32(hdr) & 0xffffffff) == hcrc
+          assert (zlib.crc32(u[64:]) & 0xffffffff) == dcrc
+          assert b'192.168.1.1' in u[64:]
+          assert u[64:68][0] in (0x09, 0x89)
+          out = u + b'\xff' * (131072 - len(u))
+          open('release/bootweb-f7615mv3.bin', 'wb').write(out)
+          print('uImage validated:', len(u), 'bytes')
+          PY
+          cp tools/install_f7615mv3.py tools/make_bootweb_env.py tools/zte-boot release/
+          cp README-F7615MV3.md release/README-F7615MV3.md
+          (cd release && sha256sum bootweb-f7615mv3.uImage bootweb-f7615mv3.bin \
+              install_f7615mv3.py make_bootweb_env.py zte-boot README-F7615MV3.md > SHA256SUMS)
+          cat release/SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: F7615MV3 BootWeb ${{ github.ref_name }}
+          body: |
+            F7615MV3（ZX279133）网页恢复台，实机验证版本。
+
+            内容：
+            - `bootweb-f7615mv3.uImage`：通用版恢复台镜像（192.168.1.1 + DHCP）
+            - `bootweb-f7615mv3.bin`：用 0xFF 补齐到 128 KiB 的镜像，方便 U-Boot TFTP 写入
+            - `install_f7615mv3.py`：ZWRT/OpenWrt SSH 安装/回滚脚本
+            - `make_bootweb_env.py`、`zte-boot`
+            - `README-F7615MV3.md`、`SHA256SUMS`
+
+            刷入与使用见仓库 README。
+          files: release/*
+          fail_on_unmatched_files: true
