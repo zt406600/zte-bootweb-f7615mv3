@@ -1,6 +1,6 @@
 # ZTE-BootWeb — F7615MV3 网页恢复台
 
-这是一个给 **中兴 ZXHN F7615MV3** 光猫用的网页版恢复台（类似 Breed / 网页不死 U-Boot）。  
+这是一个给 **中兴 ZXHN F7615MV3** 光猫用的网页版恢复台（类似 Breed / 网页不死 U-Boot），当前基本可用，仍处于测试阶段。  
 它不改原厂 U-Boot 本体，只在闪存空闲位置放一个小程序，开机时由 U-Boot 拉起来；之后用浏览器就能备份分区、刷固件、重启和更新恢复台自己。
 
 > **只支持 ZTE ZXHN F7615MV3**（ZX279133，`vid=29`，256 MiB 闪存，ZWRT 的 9 分区布局）。  
@@ -82,7 +82,7 @@ tftp -p -l /upgtempfile/mtd1_u-boot.bin -r mtd1_u-boot.bin <电脑IP> <TFTP端�
 > TFTP 用默认 69 端口时，`<TFTP端口>` 可以省略；用高端口就在 IP 后面加端口号。  
 > 备出来的 `mtd1_u-boot.bin` 一定要保存好，既是本机专属 env 的来源，也是回滚备份。
 
-2）在电脑上生成你这台设备专用的 env/state。  
+2）在电脑上生成你这台设备专用的 env/state（可选步骤）。  
 BootWeb 镜像**直接用 Release 附件里的 `bootweb-f7615mv3.bin` 就行，它已经补齐到 128 KiB**，不用再填充。
 
 ```bash
